@@ -9,7 +9,7 @@
 | 1 | Robot đứng yên mà điểm LiDAR vẫn lệch khỏi cọc trong ảnh. Nguyên nhân là gì? | Sai số hiệu chỉnh vì ma trận extrinsics bị sai. Khi đó nhiễu chắc chắn xuất hiện, ảnh hưởng mạnh đến kết quả đo |
 | 2 | Khi robot chạy, điểm LiDAR lệch thêm theo hướng chạy. Nguyên nhân là gì? |Sai lệch đồng bộ dữ liệu giữa chuyển động của robot và độ trễ timestamp giữa Lidar và camera|
 | 3 | Loại lệch nào thay đổi theo khoảng cách tới vật, và thay đổi thế nào? |Lệch xoay và lệch tịnh tiến của lidar vì khi robot di chuyển hay xoay thì các tia sẽ bị lệch theo. |
-| 4 | Loại lệch nào thay đổi theo vận bị tốc, và thay đổi thế nào? |Lệch thời gian vì điểm của Lidar và ảnh được chụp ở 2 thời điểm khác nhau. Nếu không bù, điểm lidar sẽ trông như bị đẩy đi |
+| 4 | Loại lệch nào thay đổi theo vận bị tốc, và thay đổi thế nào? |Lch thời gian vì điểm của Lidar và ảnh được chụp ở 2 thời điểm khác nhau. Nếu không bù, điểm lidar sẽ trông như bị đẩy đi |
 | 5 | Đoạn nào (S0 đứng yên, S1 chạy 1,5 m/s, S2 chạy 0,75 m/s, S3 quay 90°/s) đo độ lệch thời gian rõ nhất? | S1 vì lệch thời gian tỉ lệ thuận với vận tốc|
 | 6 | Khi mất GNSS 30 s, nguồn nào đáng tin nhất: IMU, encoder hay giữ nguyên mẫu GNSS cuối? |Encoder vì encoder có sai số nhỏ nhất vì chúng chỉ vướng sai số khi trượt bánh và sai số đó nhỏ nhất|
 
@@ -19,14 +19,20 @@ Lấy số từ `results/cp1_sensors.json`:
 
 | Luồng | Tần số đo được (Hz) | Khoảng mất mẫu (thời điểm, độ dài) | Độ cũ p95 của mẫu khi có ảnh (ms) |
 |---|---|---|---|
-| camera | _(điền)_ | _(điền)_ | — |
-| LiDAR | _(điền)_ | _(điền)_ | _(điền)_ |
-| odom | _(điền)_ | _(điền)_ | _(điền)_ |
-| GNSS | _(điền)_ | _(điền)_ | _(điền)_ |
+| camera | 29.9976 | t = 15.174 s, 66.9 ms; t = 16.007 s, 66.6 ms | — |
+| LiDAR | 9.9999 | Không có | 79.51 |
+| odom | 100.0000 | Không có | 9.83 |
+| GNSS | 10.0000 | t = 11.95 s, 3.10 s | 2052.13 |
+|IMU|200.0000|Không có|Không có
 
-Sai số vị trí sau 30 s mất GNSS (m): IMU _(điền)_, encoder _(điền)_, giữ mẫu GNSS cuối _(điền)_.
+(IMU: 200.0000 Hz, không mất mẫu.)
 
-Vì sao sai số vị trí của IMU tăng theo t²: _(điền)_
+Sai số vị trí sau 30 s mất GNSS (m):
+ - IMU: 15.34m
+ - Encoder 0.46m
+ - Giữ mẫu GNSS cuối 45.00 (quãng đường thật 45.0 m).
+
+Vì sao sai số vị trí của IMU tăng theo t²: IMU đo gia tốc, nên muốn ra vị trí phải tích phân hai lần. Một độ lệch (bias) gia tốc không đổi b sau lần tích phân thứ nhất thành sai số vận tốc b·t, sau lần thứ hai thành sai số vị trí ½·b·t², nên sai số tăng theo bình phương thời gian.  Encoder đo trực tiếp quãng đường (tích phân một lần từ vận tốc bánh xe), nên sai số chỉ tăng gần tuyến tính và nhỏ hơn nhiều.
 
 ## 3. Bảng chẩn đoán (CP4, CP5)
 

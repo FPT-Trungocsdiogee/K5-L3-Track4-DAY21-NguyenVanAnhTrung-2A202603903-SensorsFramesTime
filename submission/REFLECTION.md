@@ -5,7 +5,7 @@
 | Công cụ | Dùng cho việc gì | Chỗ AI gợi ý sai và cách bạn phát hiện |
 |---|---|---|
 | Claude Code (Claude Sonnet 5.5) |Rà soát các dự đoán 1, 2, 5, 6 xem có hợp lý không. |Chưa thấy sai vì ý 6 đúng với bài giảng, còn ý 1,2 do Gemini gợi ý, ý 5 được sửa sau khi hoàn thành ý 3 và ý 4 |
-|Claude Code| Giải thích câu 3 và câu 4 trong dự đoán|Chưa tìm ra lỗi vì|
+|Claude Code| Giải thích câu 3 và câu 4 trong dự đoán|Chưa tìm ra lỗi vì các dự đoán có thể sai và không được thay đổi khi thực hiện|
 |Gemini|Gợi ý các dự đoán cho câu 1 và câu 2|Câu 1 đã được nói rõ ở checkpoint 4.
 | Claude Code (Claude Opus 5.5) | Viết mã cho 18 TODO của CP1–CP5 trong `starter/` (sensors, camera, frames, extrinsics, timing), sửa 4 lỗi cài sẵn B1–B4, và thêm chú thích cho từng dòng mã. | Không phát hiện gợi ý sai trong logic: cả 34 test của CP1–CP5 đều qua và `python run.py all` báo ĐẠT cho CP1–CP5. Lần chạy `run.py all` đầu tiên bị dừng vì lỗi mã hoá ký tự của console Windows (cp1252 không in được chữ tiếng Việt), không phải lỗi mã; đặt `PYTHONIOENCODING=utf-8` thì chạy được. |
 |Claude Code|Hỗ trợ điền số vào bảng trong CP1 và kèm trả lời các câu hỏi|Encoder tính quãng đường bằng cách tích phân vận tốc vì trong quá trình tìm hiểu về encoder, nó đo quãng đường bằng cách nhân số xung với quãng đường đi được trong 1 xung

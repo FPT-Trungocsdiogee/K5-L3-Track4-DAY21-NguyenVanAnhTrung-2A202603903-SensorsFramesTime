@@ -10,6 +10,7 @@
 | Claude Code (Claude Opus 5.5) | Viết mã cho 18 TODO của CP1–CP5 trong `starter/` (sensors, camera, frames, extrinsics, timing), sửa 4 lỗi cài sẵn B1–B4, và thêm chú thích cho từng dòng mã. | Không phát hiện gợi ý sai trong logic: cả 34 test của CP1–CP5 đều qua và `python run.py all` báo ĐẠT cho CP1–CP5. Lần chạy `run.py all` đầu tiên bị dừng vì lỗi mã hoá ký tự của console Windows (cp1252 không in được chữ tiếng Việt), không phải lỗi mã; đặt `PYTHONIOENCODING=utf-8` thì chạy được. |
 |Claude Code|Hỗ trợ điền số vào bảng trong CP1 và kèm trả lời các câu hỏi|Encoder tính quãng đường bằng cách tích phân vận tốc vì trong quá trình tìm hiểu về encoder, nó đo quãng đường bằng cách nhân số xung với quãng đường đi được trong 1 xung
 | Claude Code (Claude Opus 5.5) | Điền số và lời giải thích cho mục 3–8 của REPORT.md: bảng chẩn đoán CP4/CP5, 4 câu "đo được và không đo được", bảng 4 lỗi cài sẵn, đối chiếu 6 dự đoán, deskew và giới hạn. Không sửa mục 1 (dự đoán). | Không thấy sai về số: mọi số lấy từ `results/cp4_extrinsics.json`, `results/cp5_time.json`, `results/cp5_deskew.json`, `results/cp1_sensors.json`. Thông báo lỗi của B1–B4 lấy bằng cách chạy lại 4 test trên mã gốc (commit `1965601`), không đoán. Phần cần tự kiểm lại là các lời giải thích (vì sao đường cost S3 có đáy nhọn, vì sao τ theo calib ban đầu lệch −6,75 ms). |
+|Github Copilot|Hỗ trợ hoàn thành trong việc viết lại lời giải CP3|Chưa thấy sai sót vì `python run.py check CP3` trả kết quả đạt
 
 ### Các lỗi cài sẵn đã sửa
 

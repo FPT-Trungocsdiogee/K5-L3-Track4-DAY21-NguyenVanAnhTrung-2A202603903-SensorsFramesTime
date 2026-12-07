@@ -27,7 +27,27 @@ def pole_residuals(log, calib: dict, segment: str = "S0") -> dict:
     Trả dict các mảng (theo pole_id tăng dần): pole_id, Z (độ sâu trong {C}, m), du, dv (px, LiDAR − camera),
     c_L (n, 3) tâm trung bình trong {L}, uv_cam (n, 2).
     """
-    raise NotImplementedError("TODO CP4: pole_residuals")
+    t0, t1 = log.segment(segment)                               # time window of the segment
+    cen = scan_centers(log.lidar, calib["pole_radius"])         # pole centers in {L} for every scan
+    stamp = log.lidar["scan_stamp"][cen["scan_id"]]             # scan stamp of each center
+    mL = (stamp >= t0) & (stamp <= t1)                          # LiDAR centers inside the segment
+    cam = log.camera                                            # camera pole detections
+    mC = (cam["t_meas"] >= t0) & (cam["t_meas"] <= t1)          # camera detections inside the segment
+
+    # poles seen by both sensors, sorted by pole_id (intersect1d returns sorted values)
+    ids = np.intersect1d(np.unique(cen["pole_id"][mL]), np.unique(cam["pole_id"][mC]))
+    # mean LiDAR center of each pole (robot is static, so averaging reduces noise)
+    c_L = np.array([cen["c_L"][mL & (cen["pole_id"] == k)].mean(axis=0) for k in ids]).reshape(-1, 3)
+    # mean camera pixel (u, v) of each pole
+    uv_cam = np.array([[cam["u"][mC & (cam["pole_id"] == k)].mean(),
+                        cam["v"][mC & (cam["pole_id"] == k)].mean()] for k in ids]).reshape(-1, 2)
+
+    P_C = frames.transform(frames.lidar_to_camera_T(calib["T_B_L"], calib["T_B_C"]), c_L)  # {L} -> {C}
+    uv, _ = camera.project(calib["K"], P_C)                     # LiDAR centers projected to pixels
+    return {"pole_id": ids.astype(int), "Z": P_C[:, 2],         # depth of each pole in {C}
+            "du": uv[:, 0] - uv_cam[:, 0],                      # horizontal residual, LiDAR - camera
+            "dv": uv[:, 1] - uv_cam[:, 1],                      # vertical residual, LiDAR - camera
+            "c_L": c_L, "uv_cam": uv_cam}
 
 
 def classify_offset(Z, du, f: float) -> dict:
@@ -38,7 +58,22 @@ def classify_offset(Z, du, f: float) -> dict:
          "kind": "rotation" nếu |d| < 0,01 m, "translation" nếu |a| < 1 px, ngược lại "both"}.
     Cần ít nhất 2 khoảng cách khác nhau; ít hơn thì ném ValueError.
     """
-    raise NotImplementedError("TODO CP4: classify_offset")
+    Z = np.asarray(Z, float)                            # pole depths (m)
+    du = np.asarray(du, float)                          # horizontal pixel residuals (px)
+    if np.unique(Z).size < 2:                           # a and b/Z can't be separated with one depth
+        raise ValueError("classify_offset cần ít nhất 2 khoảng cách Z khác nhau")
+    A = np.column_stack([np.ones_like(Z), 1.0 / Z])     # design matrix for du = a*1 + b*(1/Z)
+    (a, b), *_ = np.linalg.lstsq(A, du, rcond=None)     # least-squares fit of a, b
+    d = b / f                                           # translation offset: b = f*d
+    if abs(d) < 0.01:                                   # negligible translation -> pure rotation
+        kind = "rotation"
+    elif abs(a) < 1.0:                                  # negligible constant term -> pure translation
+        kind = "translation"
+    else:                                               # both terms matter
+        kind = "both"
+    return {"a_px": float(a), "b_px_m": float(b),
+            "theta_deg": float(np.degrees(np.arctan(a / f))),   # a = f*tan(theta)
+            "d_m": float(d), "kind": kind}
 
 
 def refine_extrinsics(log, calib: dict, init: dict | None = None,
@@ -51,4 +86,38 @@ def refine_extrinsics(log, calib: dict, init: dict | None = None,
     Trả (calib_mới, info) với calib_mới là bản sao calib có T_B_L đã sửa theo quy ước đầu tệp,
     info = {"theta_deg", "d_m", "rms_before_px", "rms_after_px"}.
     """
-    raise NotImplementedError("TODO CP4: refine_extrinsics")
+    r = pole_residuals(log, calib)                              # per-pole LiDAR centers and camera pixels
+    if init is None:                                            # no initial guess given:
+        init = classify_offset(r["Z"], r["du"], calib["K"][0, 0])   # use the du = a + b/Z fit
+    c_L, uv_cam = r["c_L"], r["uv_cam"]                         # fixed data reused for every candidate
+    R0, t0 = calib["T_B_L"][:3, :3], calib["T_B_L"][:3, 3]      # original LiDAR mount (rotation, offset)
+
+    def T_B_L_for(theta_deg, d):
+        # lab convention: T_B_L_new = make_T(rot_z(theta) @ R_old, t_old + (0, d, 0))
+        return frames.make_T(frames.rot_z(np.radians(theta_deg)) @ R0, t0 + np.array([0.0, d, 0.0]))
+
+    def rms(T_B_L):
+        T_C_L = frames.lidar_to_camera_T(T_B_L, calib["T_B_C"])    # candidate LiDAR -> camera transform
+        uv, _ = camera.project(calib["K"], frames.transform(T_C_L, c_L))   # reproject pole centers
+        return camera.reprojection_rmse(uv, uv_cam)             # pixel RMS against camera detections
+
+    def search(th_c, d_c, half_th, half_d):
+        best = (np.inf, th_c, d_c)                              # (rms, theta, d) of best candidate so far
+        for th in np.linspace(th_c - half_th, th_c + half_th, 31):      # 31 theta values
+            for d in np.linspace(d_c - half_d, d_c + half_d, 31):       # 31 d values
+                e = rms(T_B_L_for(th, d))                       # cost of this candidate
+                if e < best[0]:                                 # keep the lowest cost
+                    best = (e, th, d)
+        return best
+
+    # coarse grid: +-span around the initial guess, 31x31 points
+    _, th, d = search(init["theta_deg"], init["d_m"], span_deg, span_m)
+    # fine grid: step = 1/10 of coarse step (coarse step = 2*span/30); 31 points -> half width = 15 fine steps
+    err, th, d = search(th, d, 15 * (2 * span_deg / 30) / 10, 15 * (2 * span_m / 30) / 10)
+
+    new = dict(calib)                                           # copy so the original calib is untouched
+    new["T_B_L"] = T_B_L_for(th, d)                             # corrected LiDAR extrinsics
+    info = {"theta_deg": float(th), "d_m": float(d),
+            "rms_before_px": rms(calib["T_B_L"]),               # error with original calib
+            "rms_after_px": float(err)}                         # error after correction
+    return new, info

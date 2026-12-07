@@ -10,11 +10,15 @@ import numpy as np
 
 def normalize(K, uv) -> np.ndarray:
     """Pixel (N, 2) → toạ độ chuẩn hoá (N, 2): x = (u - cx) / fx, y = (v - cy) / fy. (cho sẵn)"""
-    uv = np.atleast_2d(np.asarray(uv, float))
-    K = np.asarray(K, float)
-    x = (uv[:, 0] - K[0, 2]) / K[0, 0]      # B1 fix: u uses cx = K[0, 2] (was K[1, 2])
-    y = (uv[:, 1] - K[1, 2]) / K[1, 1]      # B1 fix: v uses cy = K[1, 2] (was K[0, 2])
-    return np.column_stack([x, y])
+    u = np.atleast_1d(np.asarray(uv, float))[:, 0]   # pixel u (cols)
+    v = np.atleast_1d(np.asarray(uv, float))[:, 1]   # pixel v (rows)
+    cx = K[0, 2]                                      # principal point x
+    cy = K[1, 2]                                      # principal point y
+    fx = K[0, 0]                                      # focal length x
+    fy = K[1, 1]                                      # focal length y
+    x = (u - cx) / fx      # x = (u - cx) / fx
+    y = (v - cy) / fy      # y = (v - cy) / fy
+    return np.column_stack([x, y]) # return (N, 2) array of normalized coordinates
 
 
 def project(K, P_C):
@@ -24,14 +28,17 @@ def project(K, P_C):
     Điểm không hợp lệ (Z ≤ 0) có uv = NaN.
     Ví dụ (slide 19): K có f = 800, (cx, cy) = (640, 360); (1; 0,5; 10) → (720; 400).
     """
-    K = np.asarray(K, float)                        # intrinsics matrix
+    fx = K[0, 0]                                     # focal length x
+    fy = K[1, 1]                                     # focal length y
+    cx = K[0, 2]                                     # principal point x
+    cy = K[1, 2]                                     # principal point y
     P = np.atleast_2d(np.asarray(P_C, float))       # points (N, 3) in camera frame
     Z = P[:, 2]                                     # depth along optical axis
     valid = Z > 0                                   # only points in front of the camera project
     uv = np.full((P.shape[0], 2), np.nan)           # invalid points stay NaN
     Zv = Z[valid]                                   # depths of valid points (avoid divide by 0)
-    uv[valid, 0] = K[0, 0] * P[valid, 0] / Zv + K[0, 2]   # u = fx * X/Z + cx
-    uv[valid, 1] = K[1, 1] * P[valid, 1] / Zv + K[1, 2]   # v = fy * Y/Z + cy
+    uv[valid, 0] = fx * P[valid, 0] / Zv + cx   # u = fx * X/Z + cx
+    uv[valid, 1] = fy * P[valid, 1] / Zv + cy   # v = fy * Y/Z + cy
     return uv, valid
 
 
@@ -61,12 +68,13 @@ def depth_from_ground(K, v, h) -> np.ndarray:
     Z = fy·h / (v − cy). NaN khi v ≤ cy (điểm ở trên đường chân trời).
     Ví dụ: h = 0,6; v = 400 → 12 m; v = 440 → 6 m.
     """
-    K = np.asarray(K, float)                    # intrinsics matrix
+    fy = K[1, 1]                                 # focal length y
+    cy = K[1, 2]                                 # principal point y
     v = np.atleast_1d(np.asarray(v, float))     # pixel rows of ground contact points
-    dv = v - K[1, 2]                            # rows below the horizon line (cy)
+    dv = v - cy                            # rows below the horizon line (cy)
     Z = np.full(v.shape, np.nan)                # NaN for rows at/above the horizon
     ok = dv > 0                                 # only rays pointing down hit the ground
-    Z[ok] = K[1, 1] * h / dv[ok]                # similar triangles: Z = fy * h / (v - cy)
+    Z[ok] = fy * h / dv[ok]                # similar triangles: Z = fy * h / (v - cy)
     return Z
 
 

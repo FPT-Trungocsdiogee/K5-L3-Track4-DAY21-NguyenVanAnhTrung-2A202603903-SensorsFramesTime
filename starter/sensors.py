@@ -20,7 +20,20 @@ def stream_stats(t) -> dict:
     Trường hợp biên: có ít hơn 2 mẫu thì ném ValueError.
     Ví dụ: t = [0, 0.1, 0.2, 0.5, 0.6] → rate_hz = 10, gaps = [[0.2, 0.3]].
     """
-    raise NotImplementedError("TODO CP1: stream_stats")
+    t = np.asarray(t, float)                        # timestamps as a float array
+    if t.size < 2:                                  # need at least one interval to define a period
+        raise ValueError("stream_stats cần ít nhất 2 mẫu")
+    dt = np.diff(t)                                 # interval between consecutive samples (s)
+    period = float(np.median(dt))                   # median period: robust to dropped samples
+    jitter = np.abs(dt - period)                    # how far each interval is from the nominal period
+    gap_idx = np.flatnonzero(dt > 1.5 * period)     # intervals > 1.5x period = missing samples
+    return {
+        "n": int(t.size),                                           # number of samples
+        "rate_hz": 1.0 / period,                                    # sampling rate from median period
+        "period_ms_median": period * 1000.0,                        # s -> ms
+        "jitter_ms_p95": float(np.percentile(jitter, 95)) * 1000.0, # 95th percentile jitter, ms
+        "gaps": [[float(t[i]), float(dt[i])] for i in gap_idx],     # [gap start time, gap length]
+    }
 
 
 def sample_age(t_stream, t_query) -> np.ndarray:
@@ -29,7 +42,13 @@ def sample_age(t_stream, t_query) -> np.ndarray:
     Trả NaN nếu trước t_query chưa có mẫu nào. Mẫu có timestamp đúng bằng t_query có độ cũ 0.
     Ví dụ: t_stream = [0, 0.1, 0.2], t_query = [-0.05, 0.1, 0.27] → [nan, 0, 0.07].
     """
-    raise NotImplementedError("TODO CP1: sample_age")
+    ts = np.asarray(t_stream, float)                    # sorted stream timestamps
+    tq = np.atleast_1d(np.asarray(t_query, float))      # query times, always as an array
+    idx = np.searchsorted(ts, tq, side="right") - 1     # index of latest sample with ts <= tq
+    age = np.full(tq.shape, np.nan)                     # default NaN = no sample yet
+    ok = idx >= 0                                       # queries that have a previous sample
+    age[ok] = tq[ok] - ts[idx[ok]]                      # age = query time - sample time
+    return age
 
 
 def integrate_gyro(t, w) -> np.ndarray:
@@ -37,7 +56,7 @@ def integrate_gyro(t, w) -> np.ndarray:
 
     Ví dụ: w = 0,01 rad/s không đổi trong 60 s → ψ cuối = 0,6 rad (slide 12).
     """
-    raise NotImplementedError("TODO CP1: integrate_gyro")
+    return _cumtrapz(t, w)                  # yaw = integral of angular rate, starting at 0
 
 
 def dead_reckon(t, a, v0: float = 0.0, p0: float = 0.0) -> np.ndarray:
@@ -45,7 +64,17 @@ def dead_reckon(t, a, v0: float = 0.0, p0: float = 0.0) -> np.ndarray:
 
     Ví dụ: a = 0,05 m/s² không đổi, v0 = 0, sau 30 s → p = 22,5 m (slide 13).
     """
-    raise NotImplementedError("TODO CP1: dead_reckon")
+    v = v0 + _cumtrapz(t, a)                # 1st integration: acceleration -> velocity
+    return p0 + _cumtrapz(t, v)             # 2nd integration: velocity -> position
+
+
+def _cumtrapz(t, y) -> np.ndarray:
+    """Tích phân tích luỹ hình thang, giá trị đầu bằng 0."""
+    t = np.asarray(t, float)                # time stamps
+    y = np.asarray(y, float)                # values to integrate
+    out = np.zeros_like(y)                  # integral at t[0] is 0
+    out[1:] = np.cumsum(0.5 * (y[1:] + y[:-1]) * np.diff(t))  # running sum of trapezoid areas
+    return out
 
 
 # ---------------------------------------------------------------- cho sẵn
